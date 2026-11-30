@@ -1,5 +1,5 @@
 (function(){
-  var config = window.GVAIT_TRANSLATE || {};
+  var config = window.GVAIALS_TRANSLATE || {};
   if (!config.enabled) return;
 
   function closest(el, selector) {
@@ -14,7 +14,7 @@
 
   function skipParent(el){
     if (!el) return true;
-    return !!closest(el, 'script,style,noscript,svg,canvas,textarea,input,select,option,code,pre,[translate="no"],[data-gvait-no-translate],[data-traduttore-no-translate],.gvait-selector,.traduttore-selector,.gvait-no-translate,.traduttore-no-translate,#wpadminbar');
+    return !!closest(el, 'script,style,noscript,svg,canvas,textarea,input,select,option,code,pre,[translate="no"],[data-gvaials-no-translate],[data-traduttore-no-translate],[data-gvait-no-translate],.gvaials-selector,.gvaials-no-translate,.traduttore-selector,.gvait-selector,.traduttore-no-translate,.gvait-no-translate,#wpadminbar');
   }
 
   function shouldSkipText(t){
@@ -68,8 +68,8 @@
     if (!data.texts.length) return;
 
     var body = new URLSearchParams();
-    var action = config.ajaxAction || config.ajaxActionLegacy || 'gvait_translate_texts';
-    var nonce = config.nonce || config.nonceLegacy || '';
+    var action = config.ajaxAction || 'gvaials_translate_texts';
+    var nonce = config.nonce || '';
     body.append('action', action);
     body.append('nonce', nonce);
     body.append('lang', config.lang);

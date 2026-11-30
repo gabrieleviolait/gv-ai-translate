@@ -3,7 +3,7 @@
  * Plugin Name: Gabriele Viola AI Language Switcher
  * Plugin URI: https://www.gabrieleviola.it/gabriele-viola-ai-language-switcher/
  * Description: Adds an AI-powered language selector and frontend text translation with configurable providers and local cache.
- * Version: 1.0.10
+ * Version: 1.0.12
  * Author: Gabriele Viola
  * Author URI: https://www.gabrieleviola.it
  * License: GPLv2 or later
@@ -16,12 +16,12 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-final class GV_AI_Translate {
-    const OPT = 'traduttore_options';
-    const PARAM = 'traduttore_lang';
-    const COOKIE = 'traduttore_lang';
+final class GVAIALS_Plugin {
+    const OPT = 'gvaials_options';
+    const PARAM = 'gvaials_lang';
+    const COOKIE = 'gvaials_lang';
     const MAX_TEXT_LENGTH = 600;
-    const VERSION = '1.0.10';
+    const VERSION = '1.0.12';
 
     private static $instance = null;
     private $options = array();
@@ -42,18 +42,19 @@ final class GV_AI_Translate {
 
         add_action('admin_menu', array($this, 'admin_menu'));
         add_action('admin_init', array($this, 'register_settings'));
-        add_action('admin_init', array($this, 'maybe_clear_cache'));
         add_action('admin_init', array($this, 'migrate_legacy_options'));
+        add_action('admin_init', array($this, 'maybe_clear_cache'));
         add_action('wp_enqueue_scripts', array($this, 'enqueue_assets'));
-        add_shortcode('gv_translate', array($this, 'shortcode'));
-        // New shortcode name for clarity; keep old one as alias for backward compatibility
-        add_shortcode('traduttore_translate', array($this, 'shortcode'));
+        foreach (array('gvaials_language_switcher', 'traduttore_translate', 'gv_translate') as $tag) {
+            add_shortcode($tag, array($this, 'shortcode'));
+        }
         add_action('wp_footer', array($this, 'floating_selector'));
-        add_action('wp_ajax_gvait_translate_texts', array($this, 'ajax_translate_texts'));
-        add_action('wp_ajax_nopriv_gvait_translate_texts', array($this, 'ajax_translate_texts'));
-        // New AJAX action name; keep old ones for backward compatibility
-        add_action('wp_ajax_traduttore_translate_texts', array($this, 'ajax_translate_texts'));
-        add_action('wp_ajax_nopriv_traduttore_translate_texts', array($this, 'ajax_translate_texts'));
+        add_action('wp_ajax_gvaials_translate_texts', array($this, 'ajax_translate_texts'));
+        add_action('wp_ajax_nopriv_gvaials_translate_texts', array($this, 'ajax_translate_texts'));
+        foreach (array('traduttore_translate_texts', 'gvait_translate_texts') as $action) {
+            add_action('wp_ajax_' . $action, array($this, 'ajax_translate_texts'));
+            add_action('wp_ajax_nopriv_' . $action, array($this, 'ajax_translate_texts'));
+        }
         add_action('init', array($this, 'maybe_redirect_clean_url'));
         add_action('init', array($this, 'maybe_disable_page_cache'), 1);
     }
@@ -81,10 +82,12 @@ final class GV_AI_Translate {
             'debug' => '0',
         );
 
-        // Try new option key first, fall back to legacy for upgrades
-        $saved = get_option(self::OPT, array());
-        if (empty($saved)) {
-            $saved = get_option('gvait_options', array());
+        $saved = get_option(self::OPT, false);
+        if ($saved === false) {
+            $saved = get_option('traduttore_options', false);
+            if ($saved === false) {
+                $saved = get_option('gvait_options', array());
+            }
         }
         if (!is_array($saved)) {
             $saved = array();
@@ -100,8 +103,21 @@ final class GV_AI_Translate {
         return wp_parse_args($saved, $defaults);
     }
 
+    public function migrate_legacy_options() {
+        if (!current_user_can('manage_options') || get_option(self::OPT, false) !== false) {
+            return;
+        }
+        $legacy = get_option('traduttore_options', false);
+        if ($legacy === false) {
+            $legacy = get_option('gvait_options', false);
+        }
+        if (is_array($legacy) && !empty($legacy)) {
+            add_option(self::OPT, $this->get_options(), '', false);
+        }
+    }
+
     public function register_settings() {
-        register_setting('gvait_settings', self::OPT, array($this, 'sanitize_options'));
+        register_setting('gvaials_settings', self::OPT, array($this, 'sanitize_options'));
     }
 
     public function sanitize_options($input) {
@@ -175,25 +191,17 @@ final class GV_AI_Translate {
         if (!current_user_can('manage_options')) {
             return;
         }
-        // support both legacy and new clear-cache query param
-        if (!isset($_GET['gvait_clear_cache']) && !isset($_GET['traduttore_clear_cache'])) {
+        if (!isset($_GET['gvaials_clear_cache'])) {
             return;
         }
 
-        if (isset($_GET['traduttore_clear_cache'])) {
-            check_admin_referer('traduttore_clear_cache');
-        } else {
-            check_admin_referer('gvait_clear_cache');
-        }
+        check_admin_referer('gvaials_clear_cache');
 
         global $wpdb;
-        $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_gvait_%'");
-        $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_timeout_gvait_%'");
-        // also clean transients created with new prefix
-        $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_traduttore_%'");
-        $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_timeout_traduttore_%'");
+        $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_gvaials_%'");
+        $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_timeout_gvaials_%'");
 
-        wp_safe_redirect(admin_url('options-general.php?page=gabriele-viola-ai-language-switcher&cache_cleared=1'));
+        wp_safe_redirect(admin_url('options-general.php?page=gabriele-viola-ai-language-switcher&gvaials_cache_cleared=1'));
         exit;
     }
 
@@ -206,18 +214,18 @@ final class GV_AI_Translate {
         <div class="wrap">
             <h1><?php echo esc_html__('Gabriele Viola AI Language Switcher', 'gabriele-viola-ai-language-switcher'); ?></h1>
 
-            <?php if (isset($_GET['cache_cleared'])) : ?>
+            <?php if (isset($_GET['gvaials_cache_cleared'])) : ?>
                 <div class="notice notice-success"><p><?php echo esc_html__('Translation cache cleared successfully.', 'gabriele-viola-ai-language-switcher'); ?></p></div>
             <?php endif; ?>
 
             <p>
-                <a href="<?php echo esc_url(wp_nonce_url(admin_url('options-general.php?page=gabriele-viola-ai-language-switcher&traduttore_clear_cache=1'), 'traduttore_clear_cache')); ?>" class="button button-secondary">
+                <a href="<?php echo esc_url(wp_nonce_url(admin_url('options-general.php?page=gabriele-viola-ai-language-switcher&gvaials_clear_cache=1'), 'gvaials_clear_cache')); ?>" class="button button-secondary">
                     <?php echo esc_html__('Clear translation cache', 'gabriele-viola-ai-language-switcher'); ?>
                 </a>
             </p>
 
             <form method="post" action="options.php">
-                <?php settings_fields('gvait_settings'); ?>
+                <?php settings_fields('gvaials_settings'); ?>
 
                 <h2><?php echo esc_html__('AI providers and fallback', 'gabriele-viola-ai-language-switcher'); ?></h2>
                 <table class="form-table" role="presentation">
@@ -268,45 +276,24 @@ final class GV_AI_Translate {
         <?php
     }
 
-    public function migrate_legacy_options() {
-        if (!current_user_can('manage_options')) {
-            return;
-        }
-
-        $new = get_option(self::OPT, false);
-        if ($new === false || $new === array()) {
-            $legacy = get_option('gvait_options', false);
-            if (is_array($legacy) && !empty($legacy)) {
-                // Copy legacy options into new key without deleting legacy key
-                update_option(self::OPT, $legacy);
-                // refresh $this->options in memory
-                $this->options = wp_parse_args($legacy, $this->get_options());
-            }
-        }
-    }
-
     public function enqueue_assets() {
-        wp_enqueue_style('gvait-frontend', plugins_url('assets/css/frontend.css', __FILE__), array(), self::VERSION);
-        wp_enqueue_script('gvait-frontend', plugins_url('assets/js/frontend.js', __FILE__), array(), self::VERSION, true);
-        wp_add_inline_script('gvait-frontend', 'window.GVAIT_FRONTEND = ' . wp_json_encode(array(
+        wp_enqueue_style('gvaials-frontend', plugins_url('assets/css/frontend.css', __FILE__), array(), self::VERSION);
+        wp_enqueue_script('gvaials-frontend', plugins_url('assets/js/frontend.js', __FILE__), array(), self::VERSION, true);
+        wp_add_inline_script('gvaials-frontend', 'window.GVAIALS_FRONTEND = ' . wp_json_encode(array(
             'param' => self::PARAM,
             'cookie' => self::COOKIE,
-            'paramLegacy' => 'gv_lang',
-            'cookieLegacy' => 'gvait_lang',
             'currentLang' => $this->current_lang,
             'defaultLang' => $this->default_lang,
             'languages' => $this->languages(),
         )) . ';', 'before');
 
         if (!is_admin() && $this->current_lang !== $this->default_lang && $this->options['auto_translate'] === '1') {
-            wp_enqueue_script('gvait-ajax-translate', plugins_url('assets/js/translate.js', __FILE__), array(), self::VERSION, true);
-            wp_add_inline_script('gvait-ajax-translate', 'window.GVAIT_TRANSLATE = ' . wp_json_encode(array(
+            wp_enqueue_script('gvaials-ajax-translate', plugins_url('assets/js/translate.js', __FILE__), array(), self::VERSION, true);
+            wp_add_inline_script('gvaials-ajax-translate', 'window.GVAIALS_TRANSLATE = ' . wp_json_encode(array(
                 'enabled' => true,
                 'ajaxUrl' => admin_url('admin-ajax.php'),
-                'nonce' => wp_create_nonce('traduttore_translate_texts'),
-                'nonceLegacy' => wp_create_nonce('gvait_translate_texts'),
-                'ajaxAction' => 'traduttore_translate_texts',
-                'ajaxActionLegacy' => 'gvait_translate_texts',
+                'nonce' => wp_create_nonce('gvaials_translate_texts'),
+                'ajaxAction' => 'gvaials_translate_texts',
                 'lang' => $this->current_lang,
                 'defaultLang' => $this->default_lang,
                 'maxNodes' => intval($this->options['max_text_nodes']),
@@ -327,11 +314,9 @@ final class GV_AI_Translate {
     private function detect_lang() {
         $langs = $this->languages();
 
-        // Fonte unica ufficiale: ?gv_lang=xx. Accettiamo solo questo parametro.
-        // I vecchi parametri lang/gt_lang/googtrans vengono rimossi in maybe_redirect_clean_url().
-        // Accept both new and legacy query parameter for upgrades.
-        if (isset($_GET[self::PARAM]) || isset($_GET['gv_lang'])) {
-            $rawLang = isset($_GET[self::PARAM]) ? wp_unslash($_GET[self::PARAM]) : wp_unslash($_GET['gv_lang']);
+        foreach (array(self::PARAM, 'traduttore_lang', 'gv_lang') as $param) {
+            if (!isset($_GET[$param]) || !is_string($_GET[$param])) { continue; }
+            $rawLang = wp_unslash($_GET[$param]);
             $lang = strtolower(sanitize_key($rawLang));
             if (in_array($lang, $langs, true)) {
                 $this->set_language_cookie($lang);
@@ -339,18 +324,18 @@ final class GV_AI_Translate {
             }
         }
 
-        // Support legacy cookie name as well for existing installs
         $cookie_lang = '';
-        if (!empty($_COOKIE[self::COOKIE])) {
-            $cookie_lang = wp_unslash($_COOKIE[self::COOKIE]);
-        } elseif (!empty($_COOKIE['gvait_lang'])) {
-            $cookie_lang = wp_unslash($_COOKIE['gvait_lang']);
+        foreach (array(self::COOKIE, 'traduttore_lang', 'gvait_lang') as $cookie) {
+            if (!empty($_COOKIE[$cookie]) && is_string($_COOKIE[$cookie])) {
+                $cookie_lang = wp_unslash($_COOKIE[$cookie]);
+                break;
+            }
         }
 
         if ($cookie_lang !== '') {
             $lang = strtolower(sanitize_key($cookie_lang));
             if (in_array($lang, $langs, true)) {
-                if ($lang === $this->default_lang) {
+                if ($lang === $this->default_lang || empty($_COOKIE[self::COOKIE])) {
                     $this->set_language_cookie($lang);
                 }
                 return $lang;
@@ -370,6 +355,12 @@ final class GV_AI_Translate {
         $path = defined('COOKIEPATH') && COOKIEPATH ? COOKIEPATH : '/';
         $domain = defined('COOKIE_DOMAIN') ? COOKIE_DOMAIN : '';
 
+        foreach (array('traduttore_lang', 'gvait_lang') as $legacy_cookie) {
+            if (isset($_COOKIE[$legacy_cookie])) {
+                setcookie($legacy_cookie, '', time() - YEAR_IN_SECONDS, $path, $domain, is_ssl(), true);
+                unset($_COOKIE[$legacy_cookie]);
+            }
+        }
         if ($lang === $this->default_lang) {
             setcookie(self::COOKIE, '', time() - YEAR_IN_SECONDS, $path, $domain, is_ssl(), true);
             unset($_COOKIE[self::COOKIE]);
@@ -385,9 +376,8 @@ final class GV_AI_Translate {
             return;
         }
 
-        // Disable page caching when language param/cookie is present (support legacy names too)
-        $has_param = isset($_GET[self::PARAM]) || isset($_GET['gv_lang']);
-        $has_cookie = !empty($_COOKIE[self::COOKIE]) || !empty($_COOKIE['gvait_lang']);
+        $has_param = isset($_GET[self::PARAM]) || isset($_GET['traduttore_lang']) || isset($_GET['gv_lang']);
+        $has_cookie = !empty($_COOKIE[self::COOKIE]) || !empty($_COOKIE['traduttore_lang']) || !empty($_COOKIE['gvait_lang']);
 
         if ($has_param || $has_cookie) {
             if (!defined('DONOTCACHEPAGE')) {
@@ -406,8 +396,7 @@ final class GV_AI_Translate {
         if (is_admin() || wp_doing_ajax()) {
             return;
         }
-        // Only attempt cleanup if a language param (new or legacy) is present
-        if (!isset($_GET[self::PARAM]) && !isset($_GET['gv_lang'])) {
+        if (!isset($_GET[self::PARAM]) && !isset($_GET['traduttore_lang']) && !isset($_GET['gv_lang'])) {
             return;
         }
 
@@ -429,33 +418,33 @@ final class GV_AI_Translate {
     public function shortcode() {
         $langs = $this->languages();
         $style_class = sanitize_html_class($this->options['selector_style']);
-        $classes = 'gvait-selector traduttore-selector gvait-' . $style_class . ' traduttore-' . $style_class;
+        $classes = 'gvaials-selector gvaials-' . $style_class;
 
         ob_start();
-        echo '<div class="' . esc_attr($classes) . '" translate="no" data-gvait-no-translate="1" data-traduttore-no-translate="1">';
+        echo '<div class="' . esc_attr($classes) . '" translate="no" data-gvaials-no-translate="1">';
 
         if ($this->options['selector_style'] === 'buttons') {
             foreach ($langs as $lang) {
                 $active = ($lang === $this->current_lang) ? ' active' : '';
-                echo '<a class="gvait-lang traduttore-lang' . esc_attr($active) . '" href="' . esc_url($this->clean_lang_url($lang)) . '">';
+                echo '<a class="gvaials-lang' . esc_attr($active) . '" href="' . esc_url($this->clean_lang_url($lang)) . '">';
                 echo $this->flag_markup($lang);
-                echo '<span class="gvait-lang-code traduttore-lang-code">' . esc_html(strtoupper($lang)) . '</span>';
+                echo '<span class="gvaials-lang-code">' . esc_html(strtoupper($lang)) . '</span>';
                 echo '</a>';
             }
         } else {
-            echo '<details class="gvait-dropdown">';
-            echo '<summary class="gvait-trigger">';
+            echo '<details class="gvaials-dropdown">';
+            echo '<summary class="gvaials-trigger">';
             echo $this->flag_markup($this->current_lang);
-            echo '<span class="gvait-current">' . esc_html($this->lang_label($this->current_lang)) . '</span>';
-            echo '<span class="gvait-chevron" aria-hidden="true"></span>';
+            echo '<span class="gvaials-current">' . esc_html($this->lang_label($this->current_lang)) . '</span>';
+            echo '<span class="gvaials-chevron" aria-hidden="true"></span>';
             echo '</summary>';
-            echo '<div class="gvait-menu" role="list">';
+            echo '<div class="gvaials-menu" role="list">';
             foreach ($langs as $lang) {
                 $active = ($lang === $this->current_lang) ? ' active' : '';
-                echo '<a class="gvait-option traduttore-option' . esc_attr($active) . '" href="' . esc_url($this->clean_lang_url($lang)) . '">';
+                echo '<a class="gvaials-option' . esc_attr($active) . '" href="' . esc_url($this->clean_lang_url($lang)) . '">';
                 echo $this->flag_markup($lang);
-                echo '<span class="gvait-option-label traduttore-option-label">' . esc_html($this->lang_label($lang)) . '</span>';
-                echo '<span class="gvait-option-code traduttore-option-code">' . esc_html(strtoupper($lang)) . '</span>';
+                echo '<span class="gvaials-option-label">' . esc_html($this->lang_label($lang)) . '</span>';
+                echo '<span class="gvaials-option-code">' . esc_html(strtoupper($lang)) . '</span>';
                 echo '</a>';
             }
             echo '</div>';
@@ -470,13 +459,13 @@ final class GV_AI_Translate {
         if ($this->options['floating'] !== '1') {
             return;
         }
-        echo '<div class="gvait-floating gvait-' . esc_attr($this->options['floating_position']) . '" translate="no" data-gvait-no-translate="1">';
+        echo '<div class="gvaials-floating gvaials-' . esc_attr($this->options['floating_position']) . '" translate="no" data-gvaials-no-translate="1">';
         echo $this->shortcode();
         echo '</div>';
     }
 
     private function clean_lang_url($lang) {
-        $url = remove_query_arg(array('lang','gt_lang','googtrans'));
+        $url = remove_query_arg(array('lang','gt_lang','googtrans','traduttore_lang','gv_lang'));
         return add_query_arg(self::PARAM, $lang, $url);
     }
 
@@ -494,7 +483,7 @@ final class GV_AI_Translate {
             __FILE__
         );
 
-        return '<img class="gvait-flag" src="' . esc_url($src) . '" alt="' . esc_attr($lang) . '">';
+        return '<img class="gvaials-flag" src="' . esc_url($src) . '" alt="' . esc_attr($lang) . '">';
     }
 
     private function lang_label($lang) {
@@ -510,8 +499,10 @@ final class GV_AI_Translate {
     }
 
     public function ajax_translate_texts() {
-        // Accept both new and legacy nonces for backward compatibility
-        $ok = check_ajax_referer('traduttore_translate_texts', 'nonce', false) || check_ajax_referer('gvait_translate_texts', 'nonce', false);
+        if (empty($this->options['auto_translate'])) {
+            wp_send_json_error(array('message' => __('Translation is disabled.', 'gabriele-viola-ai-language-switcher')), 403);
+        }
+        $ok = check_ajax_referer('gvaials_translate_texts', 'nonce', false) || check_ajax_referer('traduttore_translate_texts', 'nonce', false) || check_ajax_referer('gvait_translate_texts', 'nonce', false);
         if (!$ok) {
             wp_send_json_error(array('message' => __('Invalid nonce.', 'gabriele-viola-ai-language-switcher')), 403);
         }
@@ -530,6 +521,7 @@ final class GV_AI_Translate {
         $max = intval($this->options['max_text_nodes']);
         $clean = array();
         foreach ($texts as $t) {
+            if (!is_string($t)) { continue; }
             $t = trim(preg_replace('/\s+/u', ' ', sanitize_text_field((string) $t)));
             if ($t !== '' && $this->text_length($t) <= self::MAX_TEXT_LENGTH) {
                 $clean[] = $t;
@@ -544,12 +536,8 @@ final class GV_AI_Translate {
         }
 
         $hash = md5($lang . '|' . wp_json_encode($clean));
-        $cache_key_new = 'traduttore_ajax_' . $hash;
-        $cache_key_old = 'gvait_ajax_' . $hash;
-        $cached = get_transient($cache_key_new);
-        if ($cached === false) {
-            $cached = get_transient($cache_key_old);
-        }
+        $cache_key = 'gvaials_ajax_' . $hash;
+        $cached = get_transient($cache_key);
         if (is_array($cached)) {
             wp_send_json_success(array('translations' => $cached, 'cached' => true));
         }
@@ -560,9 +548,7 @@ final class GV_AI_Translate {
         }
 
         $ttl = ($this->options['cache_days'] === 'forever') ? 10 * YEAR_IN_SECONDS : max(1, intval($this->options['cache_days'])) * DAY_IN_SECONDS;
-        set_transient($cache_key_new, $translations, $ttl);
-        // also set legacy key for upgrades
-        set_transient($cache_key_old, $translations, $ttl);
+        set_transient($cache_key, $translations, $ttl);
 
         wp_send_json_success(array('translations' => $translations, 'cached' => false));
     }
@@ -810,5 +796,5 @@ final class GV_AI_Translate {
 
 }
 
-GV_AI_Translate::instance();
+GVAIALS_Plugin::instance();
 

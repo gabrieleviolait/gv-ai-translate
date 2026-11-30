@@ -1,0 +1,36 @@
+name: Build and publish WordPress plugin
+on:
+  push:
+    branches: [main]
+    paths: ['traduttore.php', 'readme.txt', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PHP and JavaScript
+        run: |
+          php -l traduttore.php
+          php -l uninstall.php
+          node --check assets/js/frontend.js
+          node --check assets/js/translate.js
+      - name: Build installable ZIP
+        run: |
+          version=$(sed -n 's/^ \* Version: //p' traduttore.php)
+          test "$version" = "$(sed -n 's/^Stable tag: //p' readme.txt)"
+          mkdir -p build/gabriele-viola-ai-language-switcher
+          cp -r traduttore.php uninstall.php assets languages readme.txt LICENSE.txt build/gabriele-viola-ai-language-switcher/
+          (cd build && zip -qr "../gabriele-viola-ai-language-switcher-$version.zip" gabriele-viola-ai-language-switcher)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" "gabriele-viola-ai-language-switcher-$VERSION.zip" --clobber
+          else
+            gh release create "v$VERSION" "gabriele-viola-ai-language-switcher-$VERSION.zip" --target "$GITHUB_SHA" --title "AI Language Switcher $VERSION" --notes "Consolidated release. Restores legacy shortcodes, settings and language preferences. Includes installable WordPress ZIP."
+          fi

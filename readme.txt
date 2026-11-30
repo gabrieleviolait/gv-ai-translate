@@ -3,7 +3,7 @@ Contributors: raptorazgriz
 Tags: translation, ai translation, multilingual, language switcher, content translation
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 1.0.10
+Stable tag: 1.0.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Plugin URI: https://www.gabrieleviola.it/gabriele-viola-ai-language-switcher/
@@ -19,7 +19,7 @@ Gabriele Viola AI Language Switcher adds a configurable language selector to Wor
 
 Features include:
 
-* Shortcode `[traduttore_translate]` with legacy alias `[gv_translate]`.
+* Shortcode `[gvaials_language_switcher]`; legacy aliases `[traduttore_translate]` and `[gv_translate]`.
 * Dropdown or button language selector.
 * Optional floating language selector.
 * Configurable providers: Groq, OpenAI, Anthropic and Google Gemini.
@@ -64,7 +64,7 @@ The plugin does not send content to these services unless translation is request
 2. Activate the plugin through the Plugins screen in WordPress.
 3. Go to Settings > Gabriele Viola AI Language Switcher.
 4. Configure available languages, provider order and any API keys you want to use.
-5. Add `[traduttore_translate]` where you want to show the selector, or enable the floating selector.
+5. Add `[gvaials_language_switcher]` where you want to show the selector, or enable the floating selector.
 6. Enable frontend auto-translation only if you want visible page text to be sent to the configured providers for translation.
 
 == Frequently Asked Questions ==
@@ -94,7 +94,18 @@ Yes. Translations can be cached in WordPress transients according to the configu
 1. Plugin settings screen.
 2. Frontend language selector.
 
+== Upgrade Notice ==
+
+= 1.0.12 =
+Deactivate the previous plugin before installing this ZIP. Replace files in the existing plugin directory when possible; do not uninstall the previous version before migration. Existing options are read from gvaials_options, traduttore_options or gvait_options (in that order). Clear site/CDN caches after upgrading. Back up your WordPress database first.
+
 == Changelog ==
 
-= 1.0.10 =
+= 1.0.12 =
+* Consolidate the project in gv-ai-translate.
+* Restore legacy shortcodes, options, URL parameters, cookies and AJAX compatibility.
+* Reject translation requests when auto-translation is disabled.
+* Restore legacy opt-out selectors.
+
+= 1.0.11 =
 * Initial public release.
